@@ -4,11 +4,17 @@ const SULFURAS = 'Sulfuras, Hand of Ragnaros';
 
 const MIN_QUALITY = 0;
 const MAX_QUALITY = 50;
-const QUALITY_STEP = 1;
 const SELL_IN_STEP = 1;
-const EXPIRED_SELL_IN = 0;
-const BACKSTAGE_DOUBLE_INCREASE_SELL_IN = 11;
-const BACKSTAGE_TRIPLE_INCREASE_SELL_IN = 6;
+const EXPIRED_SELL_IN = 0; // périmé quand sellIn < 0
+
+const NORMAL_DAILY_CHANGE = -1;
+const AGED_BRIE_DAILY_CHANGE = 1;
+const BACKSTAGE_BASE_CHANGE = 1;
+const BACKSTAGE_CLOSE_CHANGE = 2;
+const BACKSTAGE_VERY_CLOSE_CHANGE = 3;
+const BACKSTAGE_CLOSE_DAYS = 10;
+const BACKSTAGE_VERY_CLOSE_DAYS = 5;
+const EXPIRED_RATE_MULTIPLIER = 2;
 
 export class Item {
   name: string;
@@ -30,67 +36,46 @@ export class GildedRose {
   }
 
   updateQuality() {
-    for (const item of this.items) {
-      if (item.name === SULFURAS) {
-        continue;
-      }
-
-      this.updateQualityBeforeSellIn(item);
-
-      item.sellIn = item.sellIn - SELL_IN_STEP;
-
-      if (item.sellIn < EXPIRED_SELL_IN) {
-        this.updateQualityAfterExpiration(item);
-      }
-    }
-
+    this.items.forEach((item) => this.updateItem(item));
     return this.items;
   }
 
-  private updateQualityBeforeSellIn(item: Item) {
-    if (item.name === AGED_BRIE) {
-      this.increaseQuality(item);
+  private updateItem(item: Item) {
+    if (item.name === SULFURAS) {
       return;
     }
 
-    if (item.name === BACKSTAGE_PASSES) {
-      this.increaseQuality(item);
+    const change = this.dailyQualityChange(item);
+    item.sellIn -= SELL_IN_STEP;
 
-      if (item.sellIn < BACKSTAGE_DOUBLE_INCREASE_SELL_IN) {
-        this.increaseQuality(item);
-      }
-      if (item.sellIn < BACKSTAGE_TRIPLE_INCREASE_SELL_IN) {
-        this.increaseQuality(item);
-      }
-      return;
-    }
-
-    this.decreaseQuality(item);
-  }
-
-  private updateQualityAfterExpiration(item: Item) {
-    if (item.name === AGED_BRIE) {
-      this.increaseQuality(item);
-      return;
-    }
-
-    if (item.name === BACKSTAGE_PASSES) {
+    if (item.sellIn >= EXPIRED_SELL_IN) {
+      this.applyQualityChange(item, change);
+    } else if (item.name === BACKSTAGE_PASSES) {
       item.quality = MIN_QUALITY;
-      return;
-    }
-
-    this.decreaseQuality(item);
-  }
-
-  private increaseQuality(item: Item) {
-    if (item.quality < MAX_QUALITY) {
-      item.quality = item.quality + QUALITY_STEP;
+    } else {
+      this.applyQualityChange(item, change * EXPIRED_RATE_MULTIPLIER);
     }
   }
 
-  private decreaseQuality(item: Item) {
-    if (item.quality > MIN_QUALITY) {
-      item.quality = item.quality - QUALITY_STEP;
+  private dailyQualityChange(item: Item): number {
+    switch (item.name) {
+      case AGED_BRIE:
+        return AGED_BRIE_DAILY_CHANGE;
+      case BACKSTAGE_PASSES:
+        if (item.sellIn <= BACKSTAGE_VERY_CLOSE_DAYS) return BACKSTAGE_VERY_CLOSE_CHANGE;
+        if (item.sellIn <= BACKSTAGE_CLOSE_DAYS) return BACKSTAGE_CLOSE_CHANGE;
+        return BACKSTAGE_BASE_CHANGE;
+      default:
+        return NORMAL_DAILY_CHANGE;
+    }
+  }
+
+  private applyQualityChange(item: Item, change: number) {
+    if (change > 0 && item.quality < MAX_QUALITY) {
+      item.quality = Math.min(MAX_QUALITY, item.quality + change);
+    }
+    if (change < 0 && item.quality > MIN_QUALITY) {
+      item.quality = Math.max(MIN_QUALITY, item.quality + change);
     }
   }
 }
